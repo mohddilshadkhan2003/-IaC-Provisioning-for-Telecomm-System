@@ -4,7 +4,9 @@
 
 # Terraform cache and local config
 .terraform/
-.terraform.lock.hcl
+terraform.tfvars
+*.tfvars
+!terraform.tfvars.example
 
 # Local editor files
 .vscode/

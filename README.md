@@ -1,229 +1,178 @@
-# Telecom Infrastructure Provisioning Platform
+# Telecom Infrastructure Provisioning
 
-A polished, portfolio-ready Infrastructure as Code (IaC) project for telecom infrastructure automation. This repository demonstrates how cloud resources can be provisioned in a repeatable, scalable, and secure manner using Terraform, AWS, and containerized deployment patterns.
+A learning and portfolio project that provisions a small AWS web-hosting environment with Terraform and serves a static telecom infrastructure landing page with NGINX in Docker.
 
-## Overview
+This repository is an infrastructure demo, not a telecom network, mobile core, radio access network, or production hosting platform. It is intended to show how infrastructure can be described, reviewed, and provisioned as code.
 
-This project is designed to address a common challenge in telecom operations: provisioning infrastructure consistently, quickly, and with reduced operational risk. Instead of manually creating and configuring environments, this solution models infrastructure as code so it can be reproduced across environments with predictable outcomes.
+## What this repository does
 
-The repository combines:
-- a presentation-style landing page for the solution
-- a Docker-based deployment for local hosting
-- a Terraform-based AWS provisioning workflow
-- clear documentation for setup, deployment, and operations
+There are two ways to run the landing page:
 
-## Why this project matters
+1. **Local demo:** Docker builds the NGINX image from `Dockerfile` and serves `index.html` on your workstation.
+2. **AWS demo:** Terraform creates a VPC, public subnet, internet gateway, route table, security group, and an EC2 instance with Docker installed. The GitHub Actions deployment workflow can publish the image to Docker Hub and run it on that instance.
 
-Telecom environments often need to support:
-- rapid environment setup
-- consistent node configuration
-- secure and repeatable provisioning
-- faster rollback and redeployment
-- reduced configuration drift
-
-This project highlights how Infrastructure as Code can reduce operational complexity and improve the reliability of telecom infrastructure workflows.
+Terraform provisions the host and network; it does not create a telecom service or automatically deploy the image. The optional GitHub Actions deployment workflow handles the image deployment after the AWS host exists and is reachable.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Operator / DevOps Team] --> B[GitHub Repository]
-    B --> C[Terraform Configuration]
-    C --> D[AWS Cloud Provider]
-    D --> E[VPC + Subnet + Security Group]
-    E --> F[EC2 Instance]
-    F --> G[Docker Runtime]
-    G --> H[Telecom Service Exposure]
-
-    I[Infrastructure Variables] --> C
-    J[Access Policies / Security Rules] --> E
+    Dev[Developer] --> Repo[GitHub repository]
+    Repo --> TF[Terraform configuration]
+    TF --> AWS[AWS provider]
+    AWS --> VPC[VPC and public subnet]
+    VPC --> SG[Security group]
+    SG --> EC2[Amazon Linux 2023 EC2]
+    EC2 --> Docker[Docker Engine]
+    Docker --> NGINX[NGINX container]
+    NGINX --> Page[index.html]
+    Dev --> Local[Local Docker run]
+    Local --> NGINX
 ```
 
-## Operational Flow
+## Components
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant Repo
-    participant Terraform
-    participant AWS
-    participant App
-
-    User->>Repo: Review IaC definition
-    User->>Terraform: terraform init
-    User->>Terraform: terraform plan
-    Terraform->>AWS: Validate region, VPC, and EC2 requirements
-    User->>Terraform: terraform apply
-    AWS-->>App: Provision infrastructure
-    App-->>User: Service becomes available
-```
-
-## Project Goals
-
-- Automate telecom infrastructure provisioning with code
-- Reduce manual errors and deployment drift
-- Improve repeatability, traceability, and availability
-- Enable fast, controlled infrastructure deployment
-- Create a scalable base for future cloud automation work
-
-## Features
-
-- Terraform-based AWS provisioning
-- EC2 instance deployment with VPC, subnet, and IGW resources
-- Security group configuration for SSH, HTTP, and HTTPS access
-- Dockerized static landing page for local demo deployment
-- Professional documentation and portfolio-ready presentation
-- Extensible structure for future Kubernetes, Ansible, and CI/CD work
-
-## Repository Structure
-
-```text
-.
-├── README.md
-├── index.html
-├── main.tf
-├── Dockerfile
-├── .gitignore
-├── IaC Provisioning Telecomm Report1.pdf
-├── Telecomm_HLD_DOCX.pdf
-├── .github/
-│   └── workflows/
-└── LICENSE (optional, add if needed for publication)
-```
+| Path | Purpose |
+| --- | --- |
+| `providers.tf` | Terraform and AWS provider requirements, provider configuration, and common tags |
+| `variables.tf` | Configurable AWS, network, instance, and access settings |
+| `network.tf` | Amazon Linux 2023 image lookup, VPC, subnet, routing, internet gateway, and security group |
+| `compute.tf` | EC2 instance and first-boot Docker installation |
+| `outputs.tf` | Instance, network, and security group values shown after apply |
+| `terraform.tfvars.example` | Safe starter values to copy into a local, ignored `terraform.tfvars` |
+| `Dockerfile` | NGINX image definition for the static page |
+| `index.html` | Static project landing page |
+| `.github/workflows/terraform-validation.yml` | Terraform format, initialization, and validation checks |
+| `.github/workflows/deploy.yml` | Optional Docker Hub image build/push and SSH deployment on pushes to `main` |
 
 ## Prerequisites
 
-Before running the project, ensure the following are available:
+For the local demo:
 
-- Docker
-- Terraform v1.5 or newer
-- AWS CLI configured with valid AWS credentials
-- An AWS account with permission to create EC2 and networking resources
+- Docker Engine/Desktop
 
-## Run Locally with Docker
+For AWS provisioning:
 
-Build the container:
+- Terraform CLI 1.5 or newer
+- AWS CLI credentials for an account allowed to create EC2 and VPC resources
+- An AWS region with capacity for the selected instance type
+
+For the optional GitHub Actions deployment:
+
+- A Docker Hub repository and credentials
+- An EC2 key pair and private key for the deployment workflow
+- Network access from the GitHub Actions runner to the EC2 instance on SSH (port 22)
+- The EC2 security group configured to allow that SSH source; prefer a self-hosted runner with a stable egress IP rather than opening SSH to the internet
+
+## Run the landing page locally
+
+Build and start the container:
 
 ```bash
 docker build -t telecom-iac-demo .
+docker run --rm --name telecom-iac-demo -p 8080:80 telecom-iac-demo
 ```
 
-Run the container:
+Open [http://localhost:8080](http://localhost:8080). Stop the foreground container with `Ctrl+C`.
+
+## Provision AWS infrastructure
+
+1. Configure credentials using an AWS profile, environment variables, or your organization's credential mechanism. For a local profile:
+
+   ```bash
+   aws configure
+   ```
+
+2. Create your local variable file and restrict SSH to an address you trust:
+
+   ```bash
+   cp terraform.tfvars.example terraform.tfvars
+   ```
+
+   Edit `terraform.tfvars`, especially `allowed_ssh_cidr`. Replace the documentation-only example address with your public IPv4 address in `/32` notation, for example `198.51.100.24/32`. Never use `0.0.0.0/0` for SSH.
+
+3. Initialize and check the configuration:
+
+   ```bash
+   terraform init
+   terraform fmt -check -recursive
+   terraform validate
+   ```
+
+4. Review the infrastructure changes before creating anything:
+
+   ```bash
+   terraform plan -var-file=terraform.tfvars
+   ```
+
+5. Apply the reviewed plan:
+
+   ```bash
+   terraform apply -var-file=terraform.tfvars
+   ```
+
+Terraform prints the instance's `public_ip` and `public_dns` outputs. The instance is configured to run Docker, but the landing-page container is deployed separately; see [Deploy from GitHub Actions](#deploy-from-github-actions).
+
+### Common variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `aws_region` | `ap-south-1` | AWS region for the provider and subnet |
+| `environment` | `demo` | Environment tag value |
+| `instance_name` | `telecom-iac-demo` | EC2 Name tag |
+| `instance_type` | `t3.micro` | EC2 instance type |
+| `ami_id` | Latest Amazon Linux 2023 | Optional AMI override |
+| `key_name` | Empty | Existing EC2 key pair name; needed for SSH deployment |
+| `vpc_cidr` | `10.0.0.0/16` | VPC address range |
+| `subnet_cidr` | `10.0.1.0/24` | Public subnet address range |
+| `allowed_ssh_cidr` | `127.0.0.1/32` | Allowed SSH IPv4 CIDR; set this explicitly for remote access |
+| `allowed_http_cidr` | `0.0.0.0/0` | Allowed HTTP clients |
+| `allowed_https_cidr` | `0.0.0.0/0` | Allowed HTTPS clients |
+
+HTTP/HTTPS rules are exposed by default for the demo. This configuration does not set up TLS certificates or an HTTPS listener in the container; production deployments need a properly configured TLS termination layer and appropriately restricted ingress.
+
+## Deploy from GitHub Actions
+
+`.github/workflows/deploy.yml` runs on pushes to `main`. It builds the Docker image, pushes it to Docker Hub, then connects to EC2 over SSH and replaces the running container on port 80.
+
+Configure these repository Actions secrets before relying on the workflow:
+
+| Secret | Value |
+| --- | --- |
+| `DOCKER_USERNAME` | Docker Hub username |
+| `DOCKER_PASSWORD` | Docker Hub access token or password |
+| `EC2_HOST` | EC2 public DNS name or IP address |
+| `EC2_SSH_KEY` | Private key for the EC2 key pair |
+
+Set Terraform's `key_name` to the corresponding EC2 key pair. The workflow logs in as `ec2-user`; its runner must be allowed by the instance security group's `allowed_ssh_cidr`. Since GitHub-hosted runner egress addresses can change, a self-hosted runner with a stable address is the safer option. The workflow does not provision AWS infrastructure and will fail until the host, credentials, Docker Hub access, and network path are ready.
+
+## Validate changes
+
+The Terraform validation workflow runs `terraform fmt -check -recursive`, initializes Terraform without a backend, and runs `terraform validate` on pushes and pull requests targeting its configured branches.
+
+When developing locally, run the same Terraform checks from the repository root. Docker can also be smoke-tested with the local run steps above.
+
+## State and cleanup
+
+Terraform state contains resource identifiers and may contain sensitive infrastructure data. This demo uses local state by default; do not commit `.tfstate` files, credentials, or your local `terraform.tfvars`. For team or production use, configure a secured remote backend with locking and access controls before applying.
+
+To remove resources created by Terraform:
 
 ```bash
-docker run --name telecom-iac-demo -p 8080:80 telecom-iac-demo
+terraform destroy -var-file=terraform.tfvars
 ```
 
-Open the application in a browser:
+Review the destroy plan and confirm the resources belong to this demo before approving. The Docker Hub image is not removed by `terraform destroy`.
 
-```text
-http://localhost:8080
-```
+## Security and production boundaries
 
-## Provision Infrastructure with Terraform
+- The default SSH source only permits localhost, so set a trusted source before remote administration.
+- The EC2 instance has a public IP and public subnet route; restrict ingress and egress for real deployments.
+- The example is single-instance and single-AZ, with no autoscaling, load balancer, monitoring, backups, or remote state.
+- The deployment workflow uses SSH and Docker Hub credentials. Store credentials as GitHub Actions secrets and use least-privilege tokens.
+- No real telecom workloads, subscriber data, network functions, or availability guarantees are included.
 
-Initialize Terraform:
+## Reference documents
 
-```bash
-terraform init
-```
-
-Validate the configuration:
-
-```bash
-terraform validate
-```
-
-Preview the deployment plan:
-
-```bash
-terraform plan
-```
-
-Apply the infrastructure:
-
-```bash
-terraform apply
-```
-
-Destroy the environment when it is no longer needed:
-
-```bash
-terraform destroy
-```
-
-## AWS Configuration Notes
-
-Configure AWS credentials before deploying:
-
-```bash
-aws configure
-```
-
-Default configuration values in this repository:
-- region: ap-south-1
-- instance type: t3.micro
-- VPC CIDR: 10.0.0.0/16
-- subnet CIDR: 10.0.1.0/24
-
-You can customize the Terraform variables defined in `main.tf` to fit your environment requirements.
-
-### Restrict SSH Access
-
-SSH access is restricted by default to `127.0.0.1/32`, which prevents remote SSH access until you explicitly set a trusted source. To allow access from your own IP address, pass your public IPv4 address as a `/32` CIDR:
-
-```bash
-terraform apply -var="allowed_ssh_cidr=YOUR_PUBLIC_IP/32"
-```
-
-Example:
-
-```bash
-terraform apply -var="allowed_ssh_cidr=203.0.113.10/32"
-```
-
-Avoid using `0.0.0.0/0` for SSH in production environments. HTTP and HTTPS remain publicly reachable by default for the demo web application.
-
-## How the Project Works
-
-1. The repository stores infrastructure definitions as code.
-2. Terraform reads the configuration and prepares the required AWS resources.
-3. A VPC, subnet, internet gateway, route table, and EC2 instance are created.
-4. The EC2 instance is configured to host the application workload or demo interface.
-5. The deployment remains version-controlled, repeatable, and easy to audit.
-
-## Security and Reliability Considerations
-
-This project is intentionally kept simple for demonstration and learning, but production environments should include:
-
-- least-privilege IAM policies
-- secure secret management
-- restricted CIDR rules for administrative access
-- remote state storage for Terraform
-- monitoring, logging, and backup strategies
-
-## Suggested Next Enhancements
-
-- add Ansible playbooks for configuration automation
-- integrate GitHub Actions for CI/CD
-- add a Terraform remote state backend
-- connect the project to a real telecom workload
-- expand the solution with Kubernetes or container orchestration
-
-## Project Status
-
-This repository is a polished demo and prototype intended to showcase telecom infrastructure automation and cloud provisioning concepts in a professional portfolio format.
-
-## Ownership
-
-This project is developed and maintained by Mohd Dilshad Khan as a telecom infrastructure automation initiative.
-
-## License
-
-This project currently does not include a formal license file. If you plan to publish or reuse it commercially, add an appropriate open-source license before distribution.
-
----
-
-Built for telecom infrastructure automation, cloud provisioning, and modern DevOps-driven deployment workflows.
-
-"Infrastructure should be version-controlled, repeatable, and reliable."
+- [Infrastructure provisioning report](./IaC%20Provisioning%20Telecomm%20Report1.pdf)
+- [Telecom high-level design document](./Telecomm_HLD_DOCX.pdf)
